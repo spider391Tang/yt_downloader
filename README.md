@@ -75,8 +75,10 @@ choco install nodejs-lts
 .\.venv\Scripts\python.exe app.py "YOUTUBE_URL" --format mp3 --output-dir "D:\Music"
 ```
 
-若公司網路使用 HTTPS 攔截，且 Python 無法信任公司的內部 CA，可明確停用
-本次下載的憑證驗證：
+在 Windows 上，程式預設使用系統信任的根憑證驗證 HTTPS。若公司已將內部 CA
+加入 Windows 信任清單，直接使用上述命令即可，不需要額外參數。
+
+若公司網路使用 HTTPS 攔截，且暫時無法設定公司 CA，可明確停用本次下載的憑證驗證：
 
 ```powershell
 .\.venv\Scripts\python.exe app.py "YOUTUBE_URL" --format mp3 --no-check-certificates
@@ -128,16 +130,19 @@ ffprobe "downloads\檔案名稱.mp3"
 
 ## 疑難排解
 
-YouTube 會不定期調整網站行為。若原本可用的公開影片突然無法下載，先更新
-yt-dlp：
+若下載途中顯示 `HTTP 403`，代表伺服器拒絕請求，並非 HTTPS 憑證驗證失敗。
+請確認影片可在未登入的瀏覽器中播放，並在專案虛擬環境中更新 yt-dlp：
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install --upgrade "yt-dlp[default]"
+.\.venv\Scripts\python.exe -m pip install --upgrade -r requirements.txt
 ```
+
+保留 `.part` 檔案，在同一輸出資料夾用原指令重試，讓 yt-dlp 嘗試續傳。
+不需要為此關閉憑證驗證。
 
 若顯示找不到 FFmpeg，請確認 `ffmpeg -version` 與 `ffprobe -version` 都能在
 同一個 PowerShell 視窗執行。需要登入、會員限定、私人、年齡限制或地區限制的
 內容不在第一版支援範圍。
 
-如果錯誤包含 `CERTIFICATE_VERIFY_FAILED`，優先請 IT 提供公司 CA 憑證並加入
-Python 信任設定。`--no-check-certificates` 僅作為無法立即設定 CA 時的繞過方式。
+如果顯示「HTTPS 憑證驗證失敗（`CERTIFICATE_VERIFY_FAILED`）」，請先檢查系統日期與時間。
+若在公司網路使用，請 IT 確認公司 CA 已加入 Windows 受信任的根憑證授權單位。

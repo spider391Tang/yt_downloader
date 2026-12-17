@@ -321,7 +321,7 @@ flowchart LR
     Kind -->|Ctrl+C| Cancel["KeyboardInterrupt"]
 
     Config --> E2["退出碼 2"]
-    Download --> Friendly["_friendly_download_error()<br/>登入 / 地區 / 網路 / FFmpeg"]
+    Download --> Friendly["_friendly_download_error()<br/>登入 / 地區 / 憑證 / HTTP 403 / 網路 / FFmpeg"]
     Friendly --> E1["退出碼 1"]
     Cancel --> E130["保留 .part<br/>退出碼 130"]
     Success["成功或已存在"] --> E0["退出碼 0"]
@@ -331,12 +331,14 @@ flowchart LR
 這能讓使用者看到較清楚的中文訊息，但詳細診斷仍可使用：
 
 ```powershell
-.\.venv\Scripts\python.exe -m yt_dlp --verbose --simulate "YOUTUBE_URL"
+.\.venv\Scripts\python.exe -m yt_dlp --compat-options no-certifi --verbose --simulate "YOUTUBE_URL"
 ```
 
-## 9. TLS 憑證繞過
+## 9. TLS 憑證驗證
 
-一般情況下，HTTPS 憑證驗證保持啟用。只有明確提供以下旗標時：
+在 Windows 上，`build_ydl_options()` 預設透過 yt-dlp 的 `compat_opts` 設定
+`no-certifi`，改用系統信任的根憑證，而非 certifi 的憑證清單。這不會關閉 HTTPS
+憑證驗證。只有明確提供以下旗標時：
 
 ```powershell
 --no-check-certificates

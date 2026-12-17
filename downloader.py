@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, TextIO
@@ -193,16 +194,17 @@ class ProgressReporter:
             self._line_open = True
         elif status == "finished":
             self.download_started = True
-            if self._line_open:
-                self.stream.write("\n")
+            self.finish_line()
             self.stream.write("媒體下載完成，正在進行合併或轉檔…\n")
             self.stream.flush()
-            self._line_open = False
         elif status == "error":
-            if self._line_open:
-                self.stream.write("\n")
-                self.stream.flush()
-                self._line_open = False
+            self.finish_line()
+
+    def finish_line(self) -> None:
+        if self._line_open:
+            self.stream.write("\n")
+            self.stream.flush()
+            self._line_open = False
 
     def postprocessor_hook(self, data: dict[str, Any]) -> None:
         if data.get("status") == "started":
@@ -262,6 +264,9 @@ def build_ydl_options(
     }
     if no_check_certificates:
         options["nocheckcertificate"] = True
+    elif sys.platform == "win32":
+        # 使用 Windows 信任的根憑證（含企業 CA），仍驗證 HTTPS。
+        options["compat_opts"] = {"no-certifi"}
     if js_runtime:
         options["js_runtimes"] = {js_runtime: {}}
 
@@ -302,6 +307,14 @@ def _expected_output_path(ydl: Any, info: dict[str, Any], extension: str) -> Pat
 def _friendly_download_error(message: str) -> str:
     normalized = message.lower()
 
+    if (
+        "certificate_verify_failed" in normalized
+        or "certificate verify failed" in normalized
+    ):
+        return (
+            "HTTPS 憑證驗證失敗（CERTIFICATE_VERIFY_FAILED），"
+            "請檢查系統時間與受信任的根憑證"
+        )
     if "進行中的直播" in message or "is live" in normalized:
         return "進行中的直播暫不支援；請等待直播結束後再下載"
     if any(
@@ -332,6 +345,8 @@ def _friendly_download_error(message: str) -> str:
         )
     ):
         return "影片不存在、尚未開始，或目前無法使用"
+    if "http error 403" in normalized or "http 403" in normalized:
+        return "伺服器拒絕請求（HTTP 403），請確認影片可公開播放，並嘗試更新 yt-dlp"
     if any(
         marker in normalized
         for marker in (
@@ -416,6 +431,7 @@ def download_youtube(
     except KeyboardInterrupt:
         raise
     except yt_dlp.utils.DownloadError as exc:
+        reporter.finish_line()
         detail = logger.last_error or str(exc)
         raise DownloadFailure(_friendly_download_error(detail)) from exc
     except OSError as exc:

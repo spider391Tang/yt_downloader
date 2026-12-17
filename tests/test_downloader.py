@@ -198,6 +198,18 @@ class OptionsTests(unittest.TestCase):
                 logger=self.logger,
             )
 
+    @mock.patch("sys.platform", "win32")
+    def test_windows_uses_system_trust_without_disabling_verification(self):
+        options = downloader.build_ydl_options(
+            output_format="mp4",
+            quality="720",
+            output_dir=Path("downloads"),
+            reporter=self.reporter,
+            logger=self.logger,
+        )
+        self.assertIn("no-certifi", options.get("compat_opts", set()))
+        self.assertFalse(options.get("nocheckcertificate"))
+
     def test_can_explicitly_disable_certificate_checks_and_enable_node(self):
         options = downloader.build_ydl_options(
             output_format="mp3",
@@ -264,6 +276,50 @@ class DownloadTests(unittest.TestCase):
                 downloader.download_youtube(
                     url="https://youtube.com/live/abcdefghijk",
                     output_format="mp4",
+                    output_dir=Path(temp_dir),
+                    progress_stream=io.StringIO(),
+                )
+
+    def test_http_403_after_progress_reports_status_on_a_new_line(self):
+        def fail_mid_download(ydl, url, download):
+            ydl.options["progress_hooks"][0](
+                {
+                    "status": "downloading",
+                    "info_dict": {"title": "測試影片"},
+                    "downloaded_bytes": 10144653,
+                    "total_bytes": 38630499,
+                }
+            )
+            raise FakeDownloadError(
+                "ERROR: unable to download video data: HTTP Error 403: Forbidden"
+            )
+
+        progress = io.StringIO()
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
+            FakeYoutubeDL, "extract_info", fail_mid_download
+        ):
+            with self.assertRaisesRegex(downloader.DownloadFailure, "HTTP 403"):
+                downloader.download_youtube(
+                    url="https://youtu.be/abcdefghijk",
+                    output_format="mp4",
+                    quality="720",
+                    output_dir=Path(temp_dir),
+                    progress_stream=progress,
+                )
+        self.assertIn("26.3%", progress.getvalue())
+        self.assertTrue(progress.getvalue().endswith("\n"))
+
+    def test_certificate_error_takes_priority_over_generic_network_error(self):
+        FakeYoutubeDL.error_message = (
+            "Unable to download API page: [SSL: CERTIFICATE_VERIFY_FAILED] "
+            "certificate verify failed: self signed certificate in certificate chain"
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self.assertRaisesRegex(downloader.DownloadFailure, "憑證驗證失敗"):
+                downloader.download_youtube(
+                    url="https://youtu.be/abcdefghijk",
+                    output_format="mp4",
+                    quality="720",
                     output_dir=Path(temp_dir),
                     progress_stream=io.StringIO(),
                 )
